@@ -1,17 +1,14 @@
-from fastapi import APIRouter
-from fastapi import status, Response
-import time
 import asyncio
-from sqlalchemy import text, select
-from redis.asyncio import Redis
+import time
+from typing import Any
 
-from config import settings
-from app.models.db import db
+from fastapi import APIRouter, Response, status
+from sqlalchemy import text
+
 from app.lib.cache import redis_client
-from app.utils.logger import Logger
+from app.models.db import db
 from app.schemas.schemas import HealthResponse
-
-
+from app.utils.logger import Logger
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -34,8 +31,7 @@ def _check_db_sync() -> dict:
     try:
         # Use a very small work: open a connection and execute a lightweight query
         with db.session() as session:
-            # use select(1) to avoid SQLAlchemy textual SQL warnings
-            session.exec(select(1))
+            session.execute(text("SELECT 1"))
         ok = True
     except Exception as e:
         Logger.warning(f"DB health check failed: {e}")
@@ -45,7 +41,7 @@ def _check_db_sync() -> dict:
 
 
 @router.get("/", status_code=status.HTTP_200_OK, response_model=HealthResponse)
-async def health(response: Response):
+async def health(response: Response) -> dict[str, Any]:
     # Run checks concurrently
     redis_task = asyncio.create_task(_check_redis())
     # Run database check in a thread because it uses sync DB session

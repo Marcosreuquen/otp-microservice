@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.utils.exceptionHandler import fastapi_exception_handler, ApiException
 from app.utils.errors import NotFound
+from app.utils.exception_handler import ApiException, fastapi_exception_handler
 
 
 def create_app():

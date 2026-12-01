@@ -1,11 +1,13 @@
 from enum import Enum
 
+
 class RecoveryMethod(Enum):
-    EMAIL = 'EMAIL'
-    SMS = 'SMS'
+    EMAIL = "EMAIL"
+    SMS = "SMS"
+
 
 class OtpMethod(Enum):
-    TOTP = 'TOTP'
-    SMS = 'SMS'
-    EMAIL = 'EMAIL'
-    WHATSAPP = 'WHATSAPP'
+    TOTP = "TOTP"
+    SMS = "SMS"
+    EMAIL = "EMAIL"
+    WHATSAPP = "WHATSAPP"

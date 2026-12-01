@@ -18,7 +18,7 @@ Requires Python 3.12, Docker, PostgreSQL and Redis. Keep `.env` private.
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp -n .env.example .env
 # Set a strong random SECRET_KEY, the environment values and provider credentials.
 # Generate OTP_ENCRYPTION_KEY once with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
@@ -85,10 +85,15 @@ python -m scripts.migrate_legacy_apps
 
 This is a read-only dry run. After backing up the database, `python -m scripts.migrate_legacy_apps --apply` copies eligible applications and prints newly generated API keys **once**; capture and store that output securely. It does not delete old tables or migrate legacy TOTP enrollments, because mapping old users to application-owned external IDs must be established by the application owner. Enroll those users again through the new integration API after verifying their identity. A database backup and a tested rollback plan are required before deployment.
 
-## Tests
+## Development checks
 
 ```sh
-DATABASE_URL=sqlite:// ENV=test pytest
+ruff check .
+ruff format --check .
+mypy
+TEST_REDIS_URL=redis://localhost:6379/15 DATABASE_URL=sqlite:// ENV=test pytest
 ```
 
-Integration tests use SQLite, a fake Redis and mocked delivery providers. They cover owner/application isolation, key rotation, TOTP activation and replay, challenge isolation and single use. Test provider delivery and an application backend's identity checks separately in a staging environment.
+`requirements-dev.txt` installs the lint, format, type-checking and test-client tools. Mypy checks the application and scripts and requires function type annotations. The Redis integration tests run only when `TEST_REDIS_URL` is set, and clean up only their own test keys. CI provisions Redis and runs them automatically. Other integration tests use SQLite, fake Redis and mocked delivery providers. Test real provider delivery and the application backend's identity checks separately in staging.
+
+Logging uses the standard Python logging system and writes to stderr by default; importing a module does not create a log directory or file.

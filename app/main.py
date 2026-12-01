@@ -1,24 +1,29 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
+
+from app.lib.cache import close_redis, redis_client
+from app.utils.exception_handler import ApiException, fastapi_exception_handler
 from app.utils.middlewares import CreateStateMiddleware
 from config import settings
-from .routes import integrationRouter, authRouter, appRouter
-from .routes import healthRouter
+
 from .models.db import db
-from .utils.logger import Logger
-from app.utils.exceptionHandler import fastapi_exception_handler, ApiException
-from app.lib.cache import redis_client, close_redis
+from .routes import app_router, auth_router, health_router, integration_router
+from .utils.logger import Logger, configure_logging
 
 ENV = settings.ENV
 
+
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
     try:
         Logger.warning("You are running in " + ENV + " mode.")
 
-        db.init_db()
+        await run_in_threadpool(db.init_db)
 
         # try pinging redis at startup (optional)
         try:
@@ -33,8 +38,9 @@ async def lifespan(app: FastAPI):
     # Shutdown/cleanup
     try:
         await close_redis()
-    except Exception:
-        pass
+    except Exception as exc:
+        Logger.warning("Failed to close Redis:", exc)
+
 
 app = FastAPI(lifespan=lifespan)
 
@@ -44,7 +50,9 @@ app.add_exception_handler(ApiException, fastapi_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()],
+    allow_origins=[
+        origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()
+    ],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -53,9 +61,9 @@ app.add_middleware(
 app.add_middleware(CreateStateMiddleware)
 
 
-routes = [integrationRouter, authRouter, appRouter]
+routes = [integration_router, auth_router, app_router]
 for route in routes:
     app.include_router(route.router, prefix="/api")
 
 # health router (it already defines its own prefix)
-app.include_router(healthRouter.router)
+app.include_router(health_router.router)

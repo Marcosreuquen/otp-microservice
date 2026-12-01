@@ -1,7 +1,7 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, EmailStr
 
 from app.schemas.enums import OtpMethod, RecoveryMethod
 
@@ -10,12 +10,14 @@ class CreateUser(BaseModel):
     email: EmailStr
     password: str
     username: str
-    phone_number: Optional[str] = None
+    phone_number: str | None = None
+
 
 class UserResponse(BaseModel):
     id: UUID
     email: EmailStr
     username: str
+
 
 class Token(BaseModel):
     access_token: str
@@ -23,12 +25,14 @@ class Token(BaseModel):
 
 
 class TokenData(BaseModel):
-    id: Optional[UUID]
-    expiration_date: Optional[datetime]
+    id: UUID | None
+    expiration_date: datetime | None
+
 
 class UserCredentials(BaseModel):
     username: str
     password: str
+
 
 class OTPRegister(BaseModel):
     app_id: UUID
@@ -36,27 +40,34 @@ class OTPRegister(BaseModel):
     otp_method: OtpMethod
     recovery_method: RecoveryMethod
 
+
 class BodyWithAppId(BaseModel):
     app_id: UUID
+
 
 class RecoveryOTPData(BaseModel):
     app_id: UUID
     recovery_method: RecoveryMethod
     otp_method: OtpMethod
 
+
 class CreateApp(BaseModel):
     name: str
 
+
 class UpdateApp(BaseModel):
     name: str
+
 
 class VerifyOTP(BaseModel):
     otp: str
     app_id: UUID
 
+
 class BodyWithUri(BaseModel):
     uri: str
     code: str
+
 
 class ServiceStatus(BaseModel):
     ok: bool
@@ -71,6 +82,7 @@ class Services(BaseModel):
 class HealthResponse(BaseModel):
     ok: bool
     services: Services
+
 
 class AppResponse(BaseModel):
     id: UUID

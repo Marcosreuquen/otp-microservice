@@ -1,7 +1,8 @@
-import resend
 from html import escape
 
+import resend
 from pydantic import EmailStr
+
 from config import settings
 
 resend.api_key = settings.RESEND_API_KEY
@@ -10,22 +11,25 @@ resend.api_key = settings.RESEND_API_KEY
 def send_email(
     to: EmailStr,
     subject: str,
-    body: str,):
-    
+    body: str,
+) -> resend.Emails.SendResponse | None:
+
     params: resend.Emails.SendParams = {
         "from": settings.EMAIL_ADDRESS,
         "to": [to],
         "subject": subject,
-        "html": body
+        "html": body,
     }
-    
+
     try:
         email = resend.Emails.send(params)
         return email
     except Exception as e:
         from app.utils.logger import Logger
+
         Logger.error(f"Resend send_email failed: {e}")
         return None
+
 
 def get_template(app_name: str, code: str) -> str:
     html_template = """\
@@ -76,8 +80,9 @@ def get_template(app_name: str, code: str) -> str:
     """
     return to_single_line(html_template.format(app_name=escape(app_name), code=escape(code)))
 
+
 def to_single_line(html: str) -> str:
     lines = html.splitlines()
     for i in range(len(lines)):
         lines[i] = lines[i].strip()
-    return ' '.join(lines).strip()
+    return " ".join(lines).strip()

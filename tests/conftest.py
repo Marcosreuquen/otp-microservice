@@ -1,11 +1,11 @@
+import os
 import sys
 import time
-import os
 from pathlib import Path
 
 # Set Redis URL for tests BEFORE any imports that might use it
-if 'REDIS_URL' not in os.environ or os.environ.get('REDIS_URL') == 'your_redis_url':
-    os.environ['REDIS_URL'] = 'redis://localhost:6379/0'
+if "REDIS_URL" not in os.environ or os.environ.get("REDIS_URL") == "your_redis_url":
+    os.environ["REDIS_URL"] = "redis://localhost:6379/0"
 
 # Ensure the project root is on sys.path so test imports like `import app...` work
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,11 +39,11 @@ def pytest_runtest_logreport(report):
     if terminal_reporter is None:
         # fallback to print
         status = "PASSED" if report.passed else ("FAILED" if report.failed else "SKIPPED")
-        duration = getattr(report, 'duration', 0.0)
+        duration = getattr(report, "duration", 0.0)
         print(f"> Test {report.nodeid} {status} in {duration:.3f}s")
         return
 
     status = "PASSED" if report.passed else ("FAILED" if report.failed else "SKIPPED")
-    duration = getattr(report, 'duration', 0.0)
+    duration = getattr(report, "duration", 0.0)
     # Use terminal reporter to ensure visibility even with -q
     terminal_reporter.write_line(f"> Test {report.nodeid} {status} in {duration:.3f}s")

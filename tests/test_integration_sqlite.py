@@ -1,22 +1,24 @@
-# Integration-style test using SQLModel with in-memory SQLite to exercise create_user and create_auth_record
-import os
-import tempfile
-from sqlmodel import SQLModel, Session, create_engine
-from app.models.tables import User, Auth
-from app.controllers import userController, authController
+"""Exercise the active owner registration transaction with a real database."""
+
+import pytest
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.models.tables import Auth, User
+from app.routes.auth_router import create_user
 from app.schemas.schemas import CreateUser
+from app.utils.errors import Conflict
 
 
-def test_create_user_and_auth_integration():
+def test_owner_registration_creates_user_and_auth_atomically():
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
-
+    data = CreateUser(email="test@example.com", password="a-test-password", username="tester")
     with Session(engine) as session:
-        # Create a user
-        user_in = CreateUser(email="test@example.com", password="pw", username="tester")
-        user = userController.create_user(user_in, session)
+        user = create_user(data, session)
         assert user.username == "tester"
-
-        # Create auth record for that user
-        result = authController.create_auth_record(user, "hash123", session)
-        assert result is True
+        assert session.exec(select(Auth).where(Auth.user_id == user.id)).one().password_hash
+        with pytest.raises(Conflict):
+            create_user(data, session)
+        assert len(session.exec(select(User)).all()) == 1
+        assert len(session.exec(select(Auth)).all()) == 1
+    engine.dispose()

@@ -1,4 +1,5 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     ENV: str = "local"
@@ -23,7 +24,7 @@ class Settings(BaseSettings):
     # Optional explicit fallback redis URL (e.g. redis://127.0.0.1:6379)
     REDIS_FALLBACK: str = ""
 
-    class Config:
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env")
 
-settings = Settings()
+
+settings = Settings()  # type: ignore[call-arg]  # Values are loaded from the environment.

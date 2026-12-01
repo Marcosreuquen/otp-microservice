@@ -1,13 +1,19 @@
-from fastapi import HTTPException, status
+import traceback
+
+from fastapi import HTTPException
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
-import traceback
 
 from app.utils.logger import Logger
 
 
 class ApiException(HTTPException):
-    def __init__(self, status_code: int = 500, detail: str = "Internal Server Error", extra: dict | None = None):
+    def __init__(
+        self,
+        status_code: int = 500,
+        detail: str = "Internal Server Error",
+        extra: dict | None = None,
+    ):
         super().__init__(status_code=status_code, detail=detail)
         self.extra = extra or {}
 
@@ -17,7 +23,7 @@ class ApiException(HTTPException):
 # Keep ApiException and the FastAPI handler below.
 
 
-def fastapi_exception_handler(request: Request, exc: Exception):
+def fastapi_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Generic exception handler that returns structured JSON and logs details."""
     # ApiException (our wrapper) or HTTPException
     if isinstance(exc, ApiException):
@@ -29,10 +35,14 @@ def fastapi_exception_handler(request: Request, exc: Exception):
 
     if isinstance(exc, HTTPException):
         Logger.warning(f"HTTPException: {exc.status_code} - {exc.detail}")
-        return JSONResponse(status_code=exc.status_code, content={"error": True, "message": exc.detail})
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": True, "message": exc.detail}
+        )
 
     # Unhandled exception
     tb = traceback.format_exc()
     Logger.error(f"Unhandled exception: {str(exc)}")
     Logger.debug(tb)
-    return JSONResponse(status_code=500, content={"error": True, "message": "Internal Server Error"})
+    return JSONResponse(
+        status_code=500, content={"error": True, "message": "Internal Server Error"}
+    )

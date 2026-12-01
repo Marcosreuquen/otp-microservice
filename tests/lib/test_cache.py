@@ -1,5 +1,5 @@
-from unittest.mock import AsyncMock, MagicMock
 import asyncio
+from unittest.mock import AsyncMock, MagicMock
 
 
 def test_redis_incr_and_setex():

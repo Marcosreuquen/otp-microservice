@@ -12,3 +12,6 @@ notes.md.bak
 logs
 reports
 .vscodereports/
+
+.ruff_cache/
+.mypy_cache/
