@@ -2,7 +2,7 @@
 
 A production-ready **One-Time Password (OTP) microservice** built with modern Python architecture. This service provides secure multi-factor authentication capabilities with support for TOTP/OTP generation, verification, and delivery across multiple channels (Email, SMS, WhatsApp).
 
-[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13+-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org)
 [![Redis](https://img.shields.io/badge/Redis-7+-DC382D?logo=redis&logoColor=white)](https://redis.io)
@@ -42,7 +42,7 @@ A production-ready **One-Time Password (OTP) microservice** built with modern Py
 - **Framework**: FastAPI 0.115+ (async/await, automatic API docs)
 - **Database**: PostgreSQL with SQLModel ORM (type-safe SQL operations)
 - **Cache**: Redis 7+ (rate limiting, session storage, OTP caching)
-- **Authentication**: JWT tokens with PyJWT and python-jose
+- **Authentication**: JWT tokens with PyJWT
 - **OTP Generation**: pyotp library (RFC 6238/4226 compliant)
 - **External Services**: Resend (email), Twilio (SMS/WhatsApp)
 
@@ -68,7 +68,7 @@ app/
 ## 🛠️ Development Setup
 
 ### Prerequisites
-- Python 3.10+
+- Python 3.12+
 - PostgreSQL 13+
 - Redis 7+
 - Docker & Docker Compose (recommended)
@@ -83,8 +83,8 @@ docker-compose up -d
 
 ### Local Development Setup
 ```bash
-# Create virtual environment
-python3 -m venv .venv
+# Create virtual environment with Python 3.12
+python3.12 -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies
@@ -93,14 +93,19 @@ pip install -r requirements.txt
 # Install git hooks (updates coverage badge automatically)
 bash scripts/install-hooks.sh
 
-# Set up environment
-cp .env.example .env
+# Set up environment if you do not already have one
+cp -n .env.example .env
 # Edit .env with your configuration
 
-# Run database migrations (if applicable)
-# Start the application
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Start PostgreSQL and Redis
+docker compose up -d db redis
+
+# Start locally without resetting the database
+ENV=local REDIS_URL=redis://127.0.0.1:6379/0 \
+  uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+**Warning:** `ENV=dev` drops and recreates the configured database tables on startup. Use `ENV=local` to preserve existing data.
 
 ### Environment Configuration
 ```bash
