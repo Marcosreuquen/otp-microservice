@@ -4,8 +4,7 @@ from contextlib import asynccontextmanager
 
 from app.utils.middlewares import CreateStateMiddleware
 from config import settings
-from .models.clean_and_seed_data import drop_database, seed_data
-from .routes import codeRouter, authRouter, appRouter, otpRouter
+from .routes import integrationRouter, authRouter, appRouter
 from .routes import healthRouter
 from .models.db import db
 from .utils.logger import Logger
@@ -13,19 +12,14 @@ from app.utils.exceptionHandler import fastapi_exception_handler, ApiException
 from app.lib.cache import redis_client, close_redis
 
 ENV = settings.ENV
-is_dev = ENV == "dev"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
         Logger.warning("You are running in " + ENV + " mode.")
-        if is_dev:
-            drop_database()
 
         db.init_db()
 
-        if is_dev:
-            seed_data()
         # try pinging redis at startup (optional)
         try:
             await redis_client.ping()
@@ -34,6 +28,7 @@ async def lifespan(app: FastAPI):
             Logger.warning(f"Redis not available at startup: {e}")
     except Exception as e:
         Logger.error(e)
+        raise
     yield
     # Shutdown/cleanup
     try:
@@ -49,8 +44,8 @@ app.add_exception_handler(ApiException, fastapi_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -58,7 +53,7 @@ app.add_middleware(
 app.add_middleware(CreateStateMiddleware)
 
 
-routes = [codeRouter, otpRouter, authRouter, appRouter]
+routes = [integrationRouter, authRouter, appRouter]
 for route in routes:
     app.include_router(route.router, prefix="/api")
 

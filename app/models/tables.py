@@ -1,4 +1,5 @@
 from sqlmodel import SQLModel, Field, Relationship
+from sqlalchemy import UniqueConstraint
 from typing import Optional, List
 from datetime import datetime, timezone, timedelta
 import uuid
@@ -44,3 +45,25 @@ class Auth(SQLModel, table=True):
     token_type: Optional[str] = Field(default="bearer", nullable=False)
     expires_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc) + timedelta(days=90))
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ClientApplication(SQLModel, table=True):
+    """An integration belongs to one owner, independently of end users."""
+    __tablename__ = 'client_application'
+    __table_args__ = (UniqueConstraint('owner_id', 'name', name='uq_client_app_owner_name'),)
+    id: UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: UUID = Field(foreign_key='user.id', index=True)
+    name: str = Field(index=True, max_length=100)
+    api_key_hash: str = Field(max_length=64)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TotpEnrollment(SQLModel, table=True):
+    __tablename__ = 'totp_enrollment'
+    __table_args__ = (UniqueConstraint('app_id', 'external_user_id', name='uq_totp_app_user'),)
+    id: UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    app_id: UUID = Field(foreign_key='client_application.id', index=True)
+    external_user_id: str = Field(max_length=128, index=True)
+    encrypted_secret: str
+    enabled: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

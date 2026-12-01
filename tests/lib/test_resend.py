@@ -32,7 +32,7 @@ class TestSendEmail(unittest.TestCase):
             "from": "test@example.com",
             "to": [to],
             "subject": subject,
-            "text": body
+            "html": body
         })
         
         self.assertEqual(response.status_code, 200)

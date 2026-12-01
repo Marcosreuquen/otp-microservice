@@ -7,9 +7,11 @@ from app.schemas.schemas import OTPRegister, RecoveryOTPData
 from app.utils.errors import require, NotFound, Conflict
 
 
-def register_otp(data: OTPRegister, session: Session):
+def register_otp(data: OTPRegister, session: Session, user_id: UUID):
+    existing = session.exec(select(AuthService).where(AuthService.user_id == user_id, AuthService.app_id == data.app_id)).first()
+    require(not existing, Conflict("User already registered"))
     record = AuthService(
-        user_id=data.user_id,
+        user_id=user_id,
         app_id=data.app_id,
         recovery_method=data.recovery_method,
         otp_method=data.otp_method,
@@ -23,7 +25,7 @@ def register_otp(data: OTPRegister, session: Session):
     return record
 
 def disable_otp(user_id: UUID,app_id: UUID, session: Session):
-    statement = select(AuthService).where(AuthService.user_id == user_id)
+    statement = select(AuthService).where(AuthService.user_id == user_id, AuthService.app_id == app_id)
     record = session.exec(statement).first()
 
     require(record, NotFound("Record not found"))

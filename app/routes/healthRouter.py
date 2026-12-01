@@ -24,22 +24,7 @@ async def _check_redis() -> dict:
         ok = bool(pong)
     except Exception as e:
         Logger.warning(f"Redis health check failed: {e}")
-        # If the primary REDIS_URL fails, optionally try an explicit fallback URL
         ok = False
-        fallback = getattr(settings, "REDIS_FALLBACK", "")
-        if fallback:
-            try:
-                tmp = Redis.from_url(fallback, decode_responses=True)
-                try:
-                    pong = await tmp.ping()
-                    ok = bool(pong)
-                finally:
-                    try:
-                        await tmp.close()
-                    except Exception:
-                        pass
-            except Exception:
-                ok = False
     latency = (time.perf_counter() - start) * 1000.0
     return {"ok": ok, "latency_ms": round(latency, 2)}
 

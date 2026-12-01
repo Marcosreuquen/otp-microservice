@@ -1,13 +1,14 @@
-version: '3.8'
 services:
   db:
-    image: postgres:alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - otp_postgres_data:/var/lib/postgresql
     networks:
       - otp_network
     restart: always
@@ -18,6 +19,9 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       - db
       - redis
@@ -26,7 +30,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     networks:
       - otp_network
     restart: unless-stopped
@@ -34,3 +38,6 @@ services:
 networks:
   otp_network:
     driver: bridge
+
+volumes:
+  otp_postgres_data:

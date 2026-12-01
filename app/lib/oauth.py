@@ -1,50 +1,33 @@
-from uuid import UUID
-import jwt
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
-from app.schemas import schemas
-from app.utils.errors import require, Unauthorized, BadRequest
+import jwt
+
+from app.schemas.schemas import TokenData
+from app.utils.errors import BadRequest, Unauthorized
 from config import settings
 
+
 def create_access_token(data: dict):
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"expiration_date": str(expire)})
-
-    encoded_jwt = jwt.encode(
-        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
-    )
-
-    return encoded_jwt
+    subject = data.get('user_id') or data.get('sub')
+    if not subject:
+        raise ValueError('A user ID is required')
+    now = datetime.now(timezone.utc)
+    return jwt.encode({'sub': str(subject), 'iat': now, 'exp': now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)}, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def verify_access_token(token: str):
     try:
-        payload = jwt.decode(
-            jwt=token, key=settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
-        )
-
-        id: UUID = payload.get("id")
-        require(id is not None, Unauthorized("Invalid token"))
-        expiration_date = payload.get("expiration_date")
-
-        # expiration_date should exist and be in the future
-        require(
-            expiration_date is not None and datetime.now() <= datetime.fromisoformat(expiration_date),
-            Unauthorized("Token expired or invalid"))
-
-        token_data = schemas.TokenData(id=id, expiration_date=expiration_date)
-        return token_data
-    except jwt.InvalidTokenError:
-        raise Unauthorized("Invalid token")
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM], options={'require': ['sub', 'exp']})
+        return TokenData(id=UUID(payload['sub']), expiration_date=datetime.fromtimestamp(payload['exp'], timezone.utc))
+    except (jwt.InvalidTokenError, ValueError, TypeError, KeyError, OverflowError):
+        raise Unauthorized('Invalid or expired token')
 
 
-def get_token(token: str):
-    try:
-        token_type, tok = str.split(token, sep=" ")
-    except Exception:
-        raise BadRequest("Invalid Authorization header format")
-
-    require(token_type.lower() == "bearer", Unauthorized("Could not validate credentials"))
-    require(tok, Unauthorized("Invalid token"))
-    return tok
+def get_token(header: str):
+    parts = header.split()
+    if len(parts) != 2:
+        raise BadRequest('Invalid Authorization header format')
+    if parts[0].lower() != 'bearer' or not parts[1]:
+        raise Unauthorized('Invalid token')
+    return parts[1]

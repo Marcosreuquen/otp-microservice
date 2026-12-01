@@ -10,6 +10,7 @@ class CreateUser(BaseModel):
     email: EmailStr
     password: str
     username: str
+    phone_number: Optional[str] = None
 
 class UserResponse(BaseModel):
     id: UUID
@@ -55,6 +56,7 @@ class VerifyOTP(BaseModel):
 
 class BodyWithUri(BaseModel):
     uri: str
+    code: str
 
 class ServiceStatus(BaseModel):
     ok: bool
@@ -69,3 +71,10 @@ class Services(BaseModel):
 class HealthResponse(BaseModel):
     ok: bool
     services: Services
+
+class AppResponse(BaseModel):
+    id: UUID
+    name: str
+    owner_id: UUID
+
+    model_config = {"from_attributes": True}

@@ -1,4 +1,5 @@
 import resend
+from html import escape
 
 from pydantic import EmailStr
 from config import settings
@@ -15,7 +16,7 @@ def send_email(
         "from": settings.EMAIL_ADDRESS,
         "to": [to],
         "subject": subject,
-        "text": body
+        "html": body
     }
     
     try:
@@ -73,7 +74,7 @@ def get_template(app_name: str, code: str) -> str:
     </body>
     </html>
     """
-    return to_single_line(html_template.format(app_name=app_name, code=code))
+    return to_single_line(html_template.format(app_name=escape(app_name), code=escape(code)))
 
 def to_single_line(html: str) -> str:
     lines = html.splitlines()

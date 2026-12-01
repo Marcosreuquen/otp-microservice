@@ -1,309 +1,94 @@
-# Enterprise OTP Microservice
+# OTP microservice
 
-A production-ready **One-Time Password (OTP) microservice** built with modern Python architecture. This service provides secure multi-factor authentication capabilities with support for TOTP/OTP generation, verification, and delivery across multiple channels (Email, SMS, WhatsApp).
+A multi-tenant OTP service for application backends. Application owners manage their integrations; end users interact with their own application and do not need an owner account here. The application backend remains responsible for verifying the user's identity, securing its integration credentials and creating its own session after a successful OTP verification.
 
-[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13+-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org)
-[![Redis](https://img.shields.io/badge/Redis-7+-DC382D?logo=redis&logoColor=white)](https://redis.io)
-[![CI](https://github.com/marcosreuquen/otp-microservice/actions/workflows/ci.yml/badge.svg)](https://github.com/marcosreuquen/otp-microservice/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-66%25-yellow)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+## Actors and trust boundaries
 
-## 🚀 Key Features
+1. The **owner** signs up, logs in and creates an application using the owner JWT.
+2. The owner receives an application ID and an API key once, and configures them in the **application backend**. They must never be embedded in browser or mobile code.
+3. The backend authenticates with `X-App-ID` and `X-API-Key`, and identifies its end user with its own stable `external_user_id`. Identifiers are scoped to the application.
+4. The service enrolls and verifies TOTP or sends and verifies a short-lived challenge. It returns a result to the backend; it does not issue the end user's application session.
 
-### Multi-Channel Authentication
-- **TOTP/OTP Generation & Verification** - RFC 6238 compliant time-based codes
-- **Multi-Channel Delivery** - Email (Resend), SMS & WhatsApp (Twilio)
-- **Application Management** - Multi-tenant architecture with app registration
-- **JWT Authentication** - Secure session management with configurable expiration
+A backend must authenticate the end user or otherwise authorize each enrollment, reset, destination change and challenge request. Possession of application credentials alone does not prove end-user identity. Secure the integration with TLS. Returning a successful OTP result does not by itself establish that an entire login is MFA or phishing-resistant.
 
-### Production-Ready Architecture
-- **Clean Architecture** - Separation of concerns with controllers, services, and repositories
-- **Domain-Driven Design** - Custom exception handling with structured error responses
-- **Async Operations** - Non-blocking I/O with Redis caching and connection pooling
-- **Comprehensive Testing** - pytest with coverage reporting and CI/CD ready
-- **Docker Support** - Multi-stage builds with Docker Compose orchestration
+## Local setup
 
-## 📋 API Overview
+Requires Python 3.12, Docker, PostgreSQL and Redis. Keep `.env` private.
 
-| Endpoint | Purpose | Features |
-|----------|---------|----------|
-| `/api/code` | TOTP code operations | Generate, verify time-based codes |
-| `/api/otp` | OTP flow management | Registration, QR generation, verification |
-| `/api/auth` | User authentication | Login, logout, JWT token management |
-| `/api/app` | Application management | Multi-tenant app registration |
-| `/health` | Service monitoring | Health checks and system status |
-
-## 🏗️ Technical Architecture
-
-### Technology Stack
-- **Framework**: FastAPI 0.115+ (async/await, automatic API docs)
-- **Database**: PostgreSQL with SQLModel ORM (type-safe SQL operations)
-- **Cache**: Redis 7+ (rate limiting, session storage, OTP caching)
-- **Authentication**: JWT tokens with PyJWT
-- **OTP Generation**: pyotp library (RFC 6238/4226 compliant)
-- **External Services**: Resend (email), Twilio (SMS/WhatsApp)
-
-### Project Structure
-```
-app/
-├── controllers/     # Business logic layer
-├── lib/            # External service integrations
-├── models/         # SQLModel database schemas
-├── routes/         # FastAPI route handlers
-├── schemas/        # Pydantic request/response models
-├── utils/          # Utilities, middleware, error handling
-└── main.py         # Application entry point
-```
-
-### Design Patterns & Best Practices
-- **Dependency Injection** - FastAPI's built-in DI container for database sessions, Redis connections
-- **Repository Pattern** - Data access abstraction with SQLModel
-- **Factory Pattern** - Service instantiation and configuration management
-- **Error Boundary Pattern** - Global exception handling with structured responses
-- **Circuit Breaker** - Resilient Redis operations with fallback mechanisms
-
-## 🛠️ Development Setup
-
-### Prerequisites
-- Python 3.12+
-- PostgreSQL 13+
-- Redis 7+
-- Docker & Docker Compose (recommended)
-
-### Quick Start with Docker
-```bash
-git clone https://github.com/marcosreuquen/otp-microservice.git
-cd otp-microservice
-cp .env.example .env  # Configure your environment variables
-docker-compose up -d
-```
-
-### Local Development Setup
-```bash
-# Create virtual environment with Python 3.12
+```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Install git hooks (updates coverage badge automatically)
-bash scripts/install-hooks.sh
-
-# Set up environment if you do not already have one
 cp -n .env.example .env
-# Edit .env with your configuration
-
-# Start PostgreSQL and Redis
+# Set a strong random SECRET_KEY, the environment values and provider credentials.
+# Generate OTP_ENCRYPTION_KEY once with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 docker compose up -d db redis
-
-# Start locally without resetting the database
-ENV=local REDIS_URL=redis://127.0.0.1:6379/0 \
-  uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+ENV=local REDIS_URL=redis://127.0.0.1:6379/0 uvicorn app.main:app --reload
 ```
 
-**Warning:** `ENV=dev` drops and recreates the configured database tables on startup. Use `ENV=local` to preserve existing data.
+Keep `OTP_ENCRYPTION_KEY` stable and backed up securely: losing or changing it makes previously enrolled TOTP secrets unreadable. Redis is required for login throttling, OTP rate limiting, expiration and replay protection; protected operations return 503 when it is unavailable. The service never drops tables at startup.
 
-### Environment Configuration
-```bash
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/otpdb
-POSTGRES_USER=otpuser
-POSTGRES_PASSWORD=secure_password
-POSTGRES_DB=otpdb
-POSTGRES_HOST=localhost
+**Existing PostgreSQL Docker installations:** Compose now uses a named volume. Before recreating an old database container, back up its data with `pg_dump` and restore it into the new volume. Do not remove the old container or its anonymous volume until the restore is verified. Starting a new volume without restoration creates an empty database.
 
-# Authentication
-SECRET_KEY=your-super-secret-key-here
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
+OpenAPI documentation is available at `/docs`; `/health/` checks PostgreSQL and Redis. Cross-origin browser access is disabled by default; set `CORS_ALLOWED_ORIGINS` to a comma-separated list of allowed owner-console origins if needed.
 
-# External Services
-RESEND_API_KEY=your_resend_api_key
-EMAIL_ADDRESS=noreply@yourdomain.com
-TWILIO_ACCOUNT_SID=your_twilio_sid
-TWILIO_AUTH_TOKEN=your_twilio_token
-TWILIO_PHONE_NUMBER=+1234567890
-TWILIO_WHATSAPP_NUMBER=whatsapp:+1234567890
+## API
 
-# Cache
-REDIS_URL=redis://localhost:6379
+Owner operations use `Authorization: Bearer <owner-token>`:
+
+| Operation | Route |
+| --- | --- |
+| Create owner / sign in | `POST /api/auth/`, `POST /api/auth/login` |
+| Create / list applications | `POST /api/app/`, `GET /api/app/` |
+| Inspect / update / delete application | `GET`, `PUT`, `DELETE /api/app/{app_id}` |
+| Rotate application API key | `PUT /api/app/{app_id}/api-key` |
+
+The create and rotate responses include `api_key` only once. Store it in the application's secret manager. Rotation immediately invalidates the previous key. Owner tokens and application keys are distinct. Previously issued owner tokens without standard `sub` and `exp` claims must be renewed.
+
+Integration operations use `X-App-ID: <application UUID>` and `X-API-Key: <application key>`, from the application backend only:
+
+| Operation | Route | JSON body |
+| --- | --- | --- |
+| Begin TOTP setup | `POST /api/integration/totp/enroll` | `external_user_id` |
+| Confirm possession and activate | `POST /api/integration/totp/activate` | `external_user_id`, `code` |
+| Verify TOTP | `POST /api/integration/totp/verify` | `external_user_id`, `code` |
+| Delete TOTP setup | `DELETE /api/integration/totp/enrollment` | `external_user_id` |
+| Send one-time challenge | `POST /api/integration/challenges` | `external_user_id`, `channel`, `destination` |
+| Verify challenge | `POST /api/integration/challenges/verify` | `external_user_id`, `challenge_id`, `code` |
+
+For example, after the owner creates an application and securely configures its ID and API key, its backend can request a delivered challenge:
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/integration/challenges \
+  -H 'Content-Type: application/json' \
+  -H "X-App-ID: $OTP_APP_ID" -H "X-API-Key: $OTP_API_KEY" \
+  -d '{"external_user_id":"customer-42","channel":"email","destination":"customer@example.com"}'
 ```
 
-## 🧪 Testing & Quality Assurance
+The backend sends the received `challenge_id`, the same `external_user_id` and the user's code to `POST /api/integration/challenges/verify` with the same headers. Keep these values on the server; do not put the integration key in frontend code.
 
-### Running Tests
-```bash
-# Run all tests with coverage
-pytest
+For TOTP, enrollment returns a sensitive `provisioning_uri` once; present it as a QR code to the authorized end user, then activate with a current authenticator code. The activation code is consumed, so wait for the next 30-second step before testing verification. TOTP secrets are encrypted at rest with `OTP_ENCRYPTION_KEY`. The service does not expose an endpoint to retrieve current TOTP codes.
 
-# Run with verbose output
-pytest -v
+For delivered codes, `channel` is `email`, `sms`, or `whatsapp`; phone destinations use E.164 format. Challenges expire after five minutes, are bound to application and external user, are rate-limited and are consumed atomically on successful verification. Provider credentials must be configured for real delivery. The application backend must determine which destinations are trusted; the service does not establish ownership of email addresses or phone numbers.
 
-# View coverage report
-open reports/coverage_html/index.html
+TOTP verification and challenge verification reject reuse. Limits return 429. This service intentionally leaves account recovery and recovery of a lost TOTP authenticator to a separately designed identity-verification process; removing an enrollment with the application key does not itself verify the end user.
 
-# Run tests quietly without coverage analysis
-pytest --no-cov
+## Existing data and API compatibility
 
-# Run specific tests
-pytest tests/lib/test_redis_service.py -v
+The former `/api/code/*` and `/api/otp/*` endpoints are no longer mounted because they conflated application owners and end users. Existing owner accounts remain usable, but prior application credentials and TOTP enrollments are not automatically trusted in the new model.
+
+New application records use separate tables. To inspect the number of legacy application records eligible for copying, start the updated service so the new tables exist and run:
+
+```sh
+python -m scripts.migrate_legacy_apps
 ```
 
-### Test Artifacts
-The project generates comprehensive test reports:
-- `reports/junit.xml` - JUnit XML format for CI/CD integration
-- `reports/coverage.xml` - Coverage data in XML format
-- `reports/coverage_html/` - Interactive HTML coverage report
-- `reports/coverage.json` - Coverage data in JSON format (for badge updates)
+This is a read-only dry run. After backing up the database, `python -m scripts.migrate_legacy_apps --apply` copies eligible applications and prints newly generated API keys **once**; capture and store that output securely. It does not delete old tables or migrate legacy TOTP enrollments, because mapping old users to application-owned external IDs must be established by the application owner. Enroll those users again through the new integration API after verifying their identity. A database backup and a tested rollback plan are required before deployment.
 
-### Git Hooks & Automation
-The project includes pre-commit hooks that automatically update the coverage badge:
+## Tests
 
-```bash
-# Install git hooks
-bash scripts/install-hooks.sh
-
-# Manually update coverage badge
-bash scripts/update-coverage-badge.sh
-
-# Skip hooks for a specific commit
-git commit --no-verify
+```sh
+DATABASE_URL=sqlite:// ENV=test pytest
 ```
 
-The pre-commit hook automatically:
-- Runs tests when Python files are modified
-- Updates the coverage badge in README.md
-- Stages the updated README.md for commit
-
-### Code Quality
-- **Type Safety**: Full type hints with mypy compatibility
-- **Code Formatting**: Black and isort for consistent style
-- **Linting**: Flake8 for code quality checks
-- **Security**: Bandit for security vulnerability scanning
-
-## 🔒 Security Features
-
-### Authentication & Authorization
-- **JWT Token Management** - Secure session handling with configurable expiration
-- **Password Hashing** - bcrypt with salt for secure password storage
-- **Rate Limiting** - Redis-backed request throttling
-- **CORS Configuration** - Configurable cross-origin resource sharing
-
-### OTP Security
-- **Time-Based Codes** - RFC 6238 compliant TOTP implementation
-- **Secure Random Generation** - Cryptographically secure secret generation
-- **Code Expiration** - Configurable time windows for code validity
-- **Replay Attack Prevention** - Single-use code enforcement
-
-## 📊 Monitoring & Observability
-
-### Health Checks
-- **Service Health** - `/health` endpoint for load balancer integration
-- **Database Connectivity** - PostgreSQL connection monitoring
-- **Cache Availability** - Redis health checks with graceful degradation
-
-### Logging
-- **Structured Logging** - JSON formatted logs for easy parsing
-- **Log Levels** - Configurable logging levels (DEBUG, INFO, WARN, ERROR)
-- **Request Tracing** - Correlation IDs for request tracking
-
-## 🚀 Deployment
-
-### Docker Production
-```bash
-# Build production image
-docker build -t otp-microservice:latest .
-
-# Run with production settings
-docker run -d \
-  --name otp-service \
-  -p 8000:8000 \
-  --env-file .env.production \
-  otp-microservice:latest
-```
-
-### Kubernetes Deployment
-```yaml
-# Example Kubernetes deployment
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: otp-microservice
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: otp-microservice
-  template:
-    metadata:
-      labels:
-        app: otp-microservice
-    spec:
-      containers:
-      - name: otp-service
-        image: otp-microservice:latest
-        ports:
-        - containerPort: 8000
-        envFrom:
-        - configMapRef:
-            name: otp-config
-```
-
-## 📈 Performance Considerations
-
-### Scalability Features
-- **Async Operations** - Non-blocking I/O for high concurrency
-- **Connection Pooling** - Efficient database connection management
-- **Redis Caching** - Fast data retrieval and session storage
-- **Stateless Design** - Horizontal scaling capability
-
-### Performance Metrics
-- **Response Time** - Sub-100ms for most operations
-- **Throughput** - 1000+ requests/second (hardware dependent)
-- **Memory Usage** - ~50MB base footprint
-- **Database Efficiency** - Optimized queries with SQLModel
-
-## 🏢 Enterprise Features
-
-### Multi-Tenancy
-- **Application Isolation** - Secure tenant separation
-- **Resource Quotas** - Configurable limits per application
-- **Usage Analytics** - Detailed metrics and reporting
-
-### Integration Capabilities
-- **RESTful API** - Standard HTTP/JSON interface
-- **OpenAPI Documentation** - Auto-generated API docs
-- **Webhook Support** - Event-driven notifications
-- **SDK Ready** - Easy client library development
-
-## 🤝 Contributing
-
-This project follows industry best practices for open-source contributions:
-
-### Development Workflow
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Make your changes with proper tests
-4. Run the test suite (`pytest`)
-5. Commit with conventional commit messages
-6. Push to your branch (`git push origin feature/your-feature`)
-7. Open a Pull Request
-
-### Code Standards
-- Follow PEP 8 style guidelines
-- Add type hints to all functions
-- Write comprehensive tests for new features
-- Update documentation for API changes
-
-## 👨‍💻 About the Developer
-
-This microservice was architected and developed by **Marcos Díaz**, a Software Developer specializing in backend systems, microservices architecture, and scalable web applications.
-
-### Connect
-- **Website**: [marcosdiaz.dev](https://marcosdiaz.dev)
-- **GitHub**: [@marcosreuquen](https://github.com/marcosreuquen)
-- **LinkedIn**: [Marcos Díaz](https://linkedin.com/in/marcos-reuquen-diaz)
+Integration tests use SQLite, a fake Redis and mocked delivery providers. They cover owner/application isolation, key rotation, TOTP activation and replay, challenge isolation and single use. Test provider delivery and an application backend's identity checks separately in a staging environment.
